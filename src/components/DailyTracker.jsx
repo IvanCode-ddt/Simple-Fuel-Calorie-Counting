@@ -1,19 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  AlertCircle, Apple, ArrowLeft, ArrowRight, Check, ChevronDown, LoaderCircle, Plus, Sparkles, Trash2, Utensils,
+  AlertCircle, Apple, ArrowLeft, ArrowRight, Beef, BookOpen, Check, ChevronDown, Droplet, Droplets, LoaderCircle, Plus, Sparkles, Trash2, Utensils, Zap,
 } from 'lucide-react'
 import { estimateNutrition } from '../utils/aiNutrition'
 import { dateKey } from '../utils/nutrition'
 import { playAiDone, playClick, playDelete, playError, playPop, playSuccess } from '../utils/sound'
 import CalorieHistoryWidget from './CalorieHistoryWidget'
+import DailyStatsHelp from './DailyStatsHelp'
+import NutritionGuideModal from './NutritionGuideModal'
 
-const blankFood = { name: '', calories: '', protein: '', carbs: '', fat: '' }
+const blankFood = { name: '', calories: '', protein: '', carbs: '', fat: '', fiber: '' }
+const emptyDailyStats = { waterMl: 0, veggies: false, fruit: false, supplement: false }
 const macroInfo = [
-  { key: 'calories', label: 'Năng lượng', unit: 'kcal', color: 'orange', icon: '◉' },
-  { key: 'protein', label: 'Protein', unit: 'g', color: 'blue', icon: '⌁' },
-  { key: 'carbs', label: 'Carbs', unit: 'g', color: 'yellow', icon: '⌂' },
-  { key: 'fat', label: 'Chất béo', unit: 'g', color: 'pink', icon: '♡' },
+  { key: 'calories', label: 'Năng lượng', unit: 'kcal', color: 'calories', Icon: Zap },
+  { key: 'protein', label: 'Protein', unit: 'g', color: 'protein', Icon: Beef },
+  { key: 'carbs', label: 'Carbs', unit: 'g', color: 'carbs' },
+  { key: 'fat', label: 'Chất béo', unit: 'g', color: 'fat', Icon: Droplet },
 ]
+
+function RiceBowlIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 10.5C6.3 7.2 8.6 5.5 12 5.5s5.7 1.7 7 5" />
+      <path d="M3 12h18l-1.4 4.3a3 3 0 0 1-2.9 2H7.3a3 3 0 0 1-2.9-2L3 12Z" />
+    </svg>
+  )
+}
 
 function formatSelectedDate(value) {
   const date = new Date(`${value}T00:00:00`)
@@ -26,8 +38,27 @@ function formatHeaderDate(value) {
   return formatted.charAt(0).toLocaleUpperCase('vi-VN') + formatted.slice(1)
 }
 
+function normalizeDailyStats(stats = {}) {
+  const waterMl = Number(stats.waterMl)
+  return {
+    waterMl: Number.isFinite(waterMl) && waterMl > 0 ? Math.round(waterMl) : 0,
+    veggies: stats.veggies === true,
+    fruit: stats.fruit === true,
+    supplement: stats.supplement === true,
+  }
+}
+
+function readDailyStatsCache(userId, date) {
+  try {
+    const stored = localStorage.getItem(`sf_stats_${userId}_${date}`)
+    return stored ? normalizeDailyStats(JSON.parse(stored)) : emptyDailyStats
+  } catch {
+    return emptyDailyStats
+  }
+}
+
 export default function DailyTracker({
-  profile, logs, calorieRefreshKey, savedFoods, selectedDate, setSelectedDate, onAddFood, onDeleteFood, onSaveFood, onQuickAddFood, onLoadCalorieLogs, saving,
+  profile, userId, logs, calorieRefreshKey, savedFoods, selectedDate, setSelectedDate, onAddFood, onDeleteFood, onSaveFood, onQuickAddFood, onLoadCalorieLogs, onLoadDailyStats, onSaveDailyStats, saving,
 }) {
   const [food, setFood] = useState(blankFood)
   const [saveFood, setSaveFood] = useState(false)
@@ -35,28 +66,111 @@ export default function DailyTracker({
   const [aiDescription, setAiDescription] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [guideOpen, setGuideOpen] = useState(false)
   const [today] = useState(() => dateKey(new Date()))
+  const [dailyStats, setDailyStats] = useState(() => readDailyStatsCache(userId, selectedDate))
+  const dailyStatsRef = useRef(dailyStats)
+  const statsVersionRef = useRef({})
+  const saveQueueRef = useRef(Promise.resolve())
+  const [dailyStatsError, setDailyStatsError] = useState('')
   const totals = logs.reduce((sum, item) => ({
     calories: sum.calories + Number(item.calories || 0),
     protein: sum.protein + Number(item.protein || 0),
     carbs: sum.carbs + Number(item.carbs || 0),
     fat: sum.fat + Number(item.fat || 0),
-  }), { calories: 0, protein: 0, carbs: 0, fat: 0 })
+    fiber: sum.fiber + Number(item.fiber || 0),
+  }), { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 })
   const targets = {
     calories: Number(profile.targetCalories || 0),
     protein: Number(profile.targetProtein || 0),
     carbs: Number(profile.targetCarbs || 0),
     fat: Number(profile.targetFat || 0),
   }
-  const targetCalories = Number(profile?.targetCalories)
+  const targetCalories = Number(profile?.targetCalories) || 0
+  const totalFiber = Math.round(totals.fiber)
+  const targetFiber = Number(profile.targetFiber) > 0
+    ? Math.round(Number(profile.targetFiber))
+    : Math.max(20, Math.round((targetCalories / 1000) * 14))
+  const targetWaterMl = Number(profile.targetWaterMl) > 0
+    ? Math.round(Number(profile.targetWaterMl))
+    : Math.round((Number(profile.currentWeight) || 65) * 35)
   const targetSummary = targetCalories > 0
     ? `Mục tiêu: ${targetCalories.toLocaleString('vi-VN')} kcal/ngày`
     : ''
+
+  function selectDate(date) {
+    const cachedStats = readDailyStatsCache(userId, date)
+    dailyStatsRef.current = cachedStats
+    setDailyStats(cachedStats)
+    setDailyStatsError('')
+    setSelectedDate(date)
+  }
+
+  useEffect(() => {
+    const cachedStats = readDailyStatsCache(userId, selectedDate)
+    const initialVersion = statsVersionRef.current[selectedDate] || 0
+    let cancelled = false
+
+    onLoadDailyStats(selectedDate)
+      .then((remoteStats) => {
+        if (cancelled || !remoteStats || (statsVersionRef.current[selectedDate] || 0) !== initialVersion) return
+        const mergedStats = normalizeDailyStats({ ...cachedStats, ...remoteStats })
+        dailyStatsRef.current = mergedStats
+        setDailyStats(mergedStats)
+        try {
+          localStorage.setItem(`sf_stats_${userId}_${selectedDate}`, JSON.stringify(mergedStats))
+        } catch (error) {
+          setDailyStatsError(`Không thể lưu bản sao thống kê trên thiết bị: ${error.message}`)
+        }
+      })
+      .catch((loadError) => {
+        if (!cancelled) setDailyStatsError(loadError.message || 'Không thể tải thống kê trong ngày.')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [onLoadDailyStats, selectedDate, userId])
+
+  function updateDailyStats(patch) {
+    const nextStats = normalizeDailyStats({ ...dailyStatsRef.current, ...patch })
+    const version = (statsVersionRef.current[selectedDate] || 0) + 1
+    statsVersionRef.current[selectedDate] = version
+    dailyStatsRef.current = nextStats
+    setDailyStats(nextStats)
+    setDailyStatsError('')
+    try {
+      localStorage.setItem(`sf_stats_${userId}_${selectedDate}`, JSON.stringify(nextStats))
+    } catch (error) {
+      setDailyStatsError(`Không thể lưu bản sao thống kê trên thiết bị: ${error.message}`)
+      playError()
+    }
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => {})
+      .then(() => onSaveDailyStats(selectedDate, nextStats))
+      .catch((error) => {
+        if (statsVersionRef.current[selectedDate] === version) {
+          setDailyStatsError(error.message || 'Không thể đồng bộ thống kê trong ngày.')
+        }
+        playError()
+      })
+  }
+
+  function changeWater(amount) {
+    if (amount > 0) playPop()
+    else playClick()
+    updateDailyStats({ waterMl: Math.max(0, dailyStatsRef.current.waterMl + amount) })
+  }
+
+  function toggleDailyStat(field) {
+    playPop()
+    updateDailyStats({ [field]: !dailyStatsRef.current[field] })
+  }
   function changeDate(amount) {
     playClick()
     const date = new Date(`${selectedDate}T00:00:00`)
     date.setDate(date.getDate() + amount)
-    setSelectedDate(dateKey(date))
+    selectDate(dateKey(date))
   }
 
   async function analyzeFood() {
@@ -92,7 +206,11 @@ export default function DailyTracker({
 
   async function submit(event) {
     event.preventDefault()
-    if (!food.name.trim() || !Number(food.calories) || ['protein', 'carbs', 'fat'].some((key) => food[key] === '' || Number(food[key]) < 0)) {
+    const invalidMacros = ['protein', 'carbs', 'fat'].some((key) => (
+      food[key] === '' || !Number.isFinite(Number(food[key])) || Number(food[key]) < 0
+    ))
+    const invalidFiber = food.fiber !== '' && (!Number.isFinite(Number(food.fiber)) || Number(food.fiber) < 0)
+    if (!food.name.trim() || !Number.isFinite(Number(food.calories)) || Number(food.calories) <= 0 || invalidMacros || invalidFiber) {
       setError('Hãy nhập tên món, calo và các chỉ số dinh dưỡng hợp lệ.')
       playError()
       return
@@ -103,6 +221,7 @@ export default function DailyTracker({
       protein: Number(food.protein),
       carbs: Number(food.carbs),
       fat: Number(food.fat),
+      fiber: Number(food.fiber || 0),
     }
     try {
       await onAddFood(entry, selectedDate)
@@ -147,7 +266,7 @@ export default function DailyTracker({
           <div className="daily-title-row">
             <h1>{formatHeaderDate(selectedDate)}</h1>
             {selectedDate !== today && (
-              <button className="today-button" type="button" onClick={() => { playClick(); setSelectedDate(today) }}>Về hôm nay</button>
+              <button className="today-button" type="button" onClick={() => { playClick(); selectDate(today) }}>Về hôm nay</button>
             )}
           </div>
           {targetSummary && <p>{targetSummary}</p>}
@@ -162,7 +281,7 @@ export default function DailyTracker({
               className="date-picker-input absolute inset-0 w-full h-full opacity-0 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
               type="date"
               value={selectedDate}
-              onChange={(event) => setSelectedDate(event.target.value)}
+              onChange={(event) => selectDate(event.target.value)}
               onClick={(event) => {
                 playClick()
                 event.currentTarget.showPicker?.()
@@ -190,7 +309,12 @@ export default function DailyTracker({
                 const exceeded = target > 0 && current > target
                 return (
                   <article className={`macro-card ${item.color}`} key={item.key}>
-                    <div className="macro-topline"><span className="macro-symbol">{item.icon}</span><span className="macro-label">{item.label}</span></div>
+                    <div className="macro-topline">
+                      <span className="macro-symbol">
+                        {item.Icon ? <item.Icon size={16} strokeWidth={2} aria-hidden="true" /> : <RiceBowlIcon />}
+                      </span>
+                      <span className="macro-label">{item.label}</span>
+                    </div>
                     <div className="macro-amount">{current.toLocaleString('vi-VN')}<small> / {target.toLocaleString('vi-VN')} {item.unit}</small></div>
                     <div className={`progress-track ${exceeded ? 'is-over' : ''}`}><span style={{ width: `${percent}%` }} /></div>
                     <span className={`macro-caption ${exceeded ? 'over-caption' : ''}`}>{exceeded ? 'Đã vượt mục tiêu' : `Còn ${Math.max(0, target - current).toLocaleString('vi-VN')} ${item.unit}`}</span>
@@ -198,6 +322,57 @@ export default function DailyTracker({
                 )
               })}
             </div>
+            <div className="fiber-progress">
+              <div><span>Chất xơ</span><strong>{totalFiber} / {targetFiber}g</strong></div>
+              <div className="fiber-progress-track"><span style={{ width: `${Math.min((totalFiber / targetFiber) * 100, 100)}%` }} /></div>
+            </div>
+          </section>
+
+          <section className="panel daily-stats-card">
+            <div className="daily-stats-section water-section">
+              <div className="daily-stats-title">
+                <Droplets size={18} />
+                <div className="daily-stats-title-copy">
+                  <div className="daily-stats-title-line"><h2>Nước uống</h2><DailyStatsHelp kind="water" /></div>
+                  <p>{dailyStats.waterMl.toLocaleString('vi-VN')} / {targetWaterMl.toLocaleString('vi-VN')} ml</p>
+                </div>
+              </div>
+              <div className="water-progress-track">
+                <span style={{ width: `${Math.min((dailyStats.waterMl / targetWaterMl) * 100, 100)}%` }} />
+              </div>
+              <div className="water-actions">
+                <button type="button" onClick={() => changeWater(250)}>+250ml</button>
+                <button type="button" onClick={() => changeWater(500)}>+500ml</button>
+                <button className="water-decrease" type="button" onClick={() => changeWater(-250)} disabled={dailyStats.waterMl <= 0}>−250ml</button>
+              </div>
+            </div>
+            <div className="daily-stats-section habit-section">
+              <div className="daily-stats-title">
+                <div className="daily-stats-title-copy">
+                  <div className="daily-stats-title-line"><h2>Vi chất &amp; rau quả</h2><DailyStatsHelp kind="micronutrients" /></div>
+                  <p>Checklist trong ngày</p>
+                </div>
+              </div>
+              <div className="habit-chips">
+                {[
+                  ['veggies', 'Rau xanh'],
+                  ['fruit', 'Trái cây'],
+                  ['supplement', 'Vitamin / TPBS'],
+                ].map(([field, label]) => (
+                  <button
+                    className={`habit-chip ${dailyStats[field] ? 'is-checked' : ''}`}
+                    type="button"
+                    key={field}
+                    aria-pressed={dailyStats[field]}
+                    onClick={() => toggleDailyStat(field)}
+                  >
+                    {dailyStats[field] && <Check size={13} />}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {dailyStatsError && <p className="daily-stats-error" role="alert">{dailyStatsError}</p>}
           </section>
 
           <section className="panel food-log-panel">
@@ -210,7 +385,7 @@ export default function DailyTracker({
                 {logs.map((item) => (
                   <article className="food-log-row" key={item.id}>
                     <span className="food-avatar"><Apple size={17} /></span>
-                    <div className="food-log-name"><strong>{item.name}</strong><span>P {item.protein}g <i>·</i> C {item.carbs}g <i>·</i> B {item.fat}g</span></div>
+                    <div className="food-log-name"><strong>{item.name}</strong><span>P {item.protein}g <i>·</i> C {item.carbs}g <i>·</i> B {item.fat}g <i>·</i> Xơ {item.fiber || 0}g</span></div>
                     <strong className="food-calories">{Number(item.calories).toLocaleString('vi-VN')} <small>kcal</small></strong>
                     <button className="icon-button delete-button" type="button" onClick={() => deleteFood(item.id)} aria-label={`Xóa ${item.name}`}><Trash2 size={16} /></button>
                   </article>
@@ -226,7 +401,18 @@ export default function DailyTracker({
           <section className="panel quick-add-panel">
             <div className="panel-heading">
               <div><h2>Thêm món ăn</h2><p>Điền nhanh dinh dưỡng món ăn</p></div>
-              <span className="quick-add-icon"><Plus size={18} /></span>
+              <button
+                type="button"
+                className="guide-trigger"
+                title="Cẩm nang dinh dưỡng"
+                aria-label="Mở Cẩm nang dinh dưỡng"
+                onClick={() => {
+                  playClick()
+                  setGuideOpen(true)
+                }}
+              >
+                <BookOpen size={15} /><span>Cẩm nang</span>
+              </button>
             </div>
             <form className="quick-food-form" onSubmit={submit}>
               <div className="ai-nutrition-box">
@@ -238,20 +424,27 @@ export default function DailyTracker({
                     value={aiDescription}
                     onChange={(event) => setAiDescription(event.target.value)}
                     onKeyDown={handleAiKeyDown}
-                    placeholder="Ví dụ: 1 tô phở bò tái nạm vừa, 1 ly cà phê sữa đá..."
+                    placeholder="Ví dụ: 150g ức gà hấp cách thủy"
                     aria-label="Mô tả món ăn cần phân tích"
                   />
                   <button className="button button-primary ai-analyze-button" type="button" onClick={analyzeFood} disabled={aiLoading}>
                     {aiLoading ? <><LoaderCircle size={15} className="ai-spin" /> Đang tính...</> : <><Sparkles size={14} /> Phân tích</>}
                   </button>
                 </div>
-                <p className="ai-nutrition-warning"><AlertCircle size={13} /> <span>Lưu ý: AI tính dựa trên số liệu trung bình, không phải giá trị dinh dưỡng tuyệt đối của món bạn vừa ăn.</span></p>
+                <p className="ai-nutrition-warning">
+                  <AlertCircle size={13} />
+                  <span>
+                    Hãy ghi thêm đơn vị đo lường như g, ml, mg để kết quả thêm chính xác. Hoặc mô tả rõ hơn về món ăn như: khoai tây luộc / khoai tây chiên / khoai tây hầm.
+                    <br />
+                    Lưu ý: AI tính dựa trên số liệu trung bình, không phải giá trị dinh dưỡng tuyệt đối của món bạn vừa ăn.
+                  </span>
+                </p>
               </div>
               {aiError && <p className="ai-nutrition-error" role="alert">{aiError}</p>}
               <label className="field"><span>Tên món ăn</span><input value={food.name} onChange={(event) => setFood({ ...food, name: event.target.value })} placeholder="Ví dụ: Cơm gà áp chảo" /></label>
               <label className="field"><span>Năng lượng</span><div className="input-unit"><input type="number" min="1" value={food.calories} onChange={(event) => setFood({ ...food, calories: event.target.value })} placeholder="0" /><i>kcal</i></div></label>
               <div className="quick-macro-fields">
-                {[['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Chất béo']].map(([key, label]) => (
+                {[['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Chất béo'], ['fiber', 'Chất xơ']].map(([key, label]) => (
                   <label className="field" key={key}><span>{label}</span><div className="input-unit"><input type="number" min="0" step="0.1" value={food[key]} onChange={(event) => setFood({ ...food, [key]: event.target.value })} placeholder="0" /><i>g</i></div></label>
                 ))}
               </div>
@@ -278,6 +471,7 @@ export default function DailyTracker({
           </section>
         </aside>
       </div>
+      {guideOpen && <NutritionGuideModal onClose={() => setGuideOpen(false)} />}
     </section>
   )
 }

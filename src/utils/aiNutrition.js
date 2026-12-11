@@ -35,6 +35,11 @@ function parseNutritionResult(payload) {
     }
     nutrition[field] = Math.round(value)
   }
+  const fiber = Number(result.fiber ?? 0)
+  if (!Number.isFinite(fiber) || fiber < 0) {
+    throw new Error('AI trả về chỉ số dinh dưỡng không hợp lệ. Vui lòng thử lại.')
+  }
+  nutrition.fiber = Math.round(fiber)
 
   return { name: result.name.trim(), ...nutrition }
 }
@@ -66,9 +71,9 @@ export async function estimateNutrition(description) {
     'Bạn là chuyên gia ước tính dinh dưỡng món ăn tại Việt Nam.',
     'Ước tính dinh dưỡng cho đúng khẩu phần và món ăn được mô tả; dùng số liệu trung bình phổ biến.',
     'Trả về duy nhất một đối tượng JSON hợp lệ, không markdown, không giải thích, theo đúng cấu trúc:',
-    '{"name":"Tên món gọn gàng","calories":0,"protein":0,"carbs":0,"fat":0}',
-    'name là chuỗi tiếng Việt ngắn gọn; calories tính bằng kcal; protein, carbs và fat tính bằng gram.',
-    'Bốn chỉ số phải là số không âm, không kèm đơn vị.',
+    '{"name":"Tên món gọn gàng","calories":0,"protein":0,"carbs":0,"fat":0,"fiber":0}',
+    'name là chuỗi tiếng Việt ngắn gọn; calories tính bằng kcal; protein, carbs, fat và fiber tính bằng gram.',
+    'Năm chỉ số phải là số không âm, không kèm đơn vị.',
   ].join(' ')
 
   for (let index = 0; index < models.length; index += 1) {

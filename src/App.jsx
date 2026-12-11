@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, UserRound, Volume2, VolumeX, X,
+  Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, Target, User, UserRound, Volume2, VolumeX, X,
 } from 'lucide-react'
 import AuthScreen from './components/AuthScreen'
 import DailyTracker from './components/DailyTracker'
@@ -15,7 +15,8 @@ const Progress = lazy(() => import('./components/Progress'))
 const navigation = [
   { id: 'today', label: 'Hôm nay', icon: CalendarDays },
   { id: 'progress', label: 'Tiến độ', icon: Activity },
-  { id: 'profile', label: 'Hồ sơ', icon: UserRound },
+  { id: 'profile', label: 'Hồ sơ', icon: User },
+  { id: 'goals', label: 'Mục tiêu', icon: Target },
   { id: 'workout', label: 'Lịch tập', icon: Dumbbell, soon: true },
 ]
 
@@ -257,6 +258,41 @@ function App() {
     return snapshot.docs.map((item) => item.data())
   }, [userId])
 
+  const loadDailyStats = useCallback(async (date) => {
+    if (!userId || !servicesRef.current) throw new Error('Tài khoản chưa đăng nhập.')
+    try {
+      const { db, firestoreSdk } = await servicesRef.current.loadFirestore()
+      const snapshot = await firestoreSdk.getDoc(
+        firestoreSdk.doc(db, 'users', userId, 'dailyStats', date),
+      )
+      return snapshot.exists() ? snapshot.data() : null
+    } catch (error) {
+      setAppError(`Không thể tải thống kê trong ngày: ${error.message}`)
+      throw error
+    }
+  }, [userId])
+
+  const saveDailyStats = useCallback(async (date, stats) => {
+    if (!userId || !servicesRef.current) throw new Error('Tài khoản chưa đăng nhập.')
+    try {
+      const { db, firestoreSdk } = await servicesRef.current.loadFirestore()
+      await firestoreSdk.setDoc(
+        firestoreSdk.doc(db, 'users', userId, 'dailyStats', date),
+        {
+          waterMl: Number(stats.waterMl) || 0,
+          veggies: Boolean(stats.veggies),
+          fruit: Boolean(stats.fruit),
+          supplement: Boolean(stats.supplement),
+          updatedAt: firestoreSdk.serverTimestamp(),
+        },
+        { merge: true },
+      )
+    } catch (error) {
+      setAppError(`Không thể lưu thống kê trong ngày: ${error.message}`)
+      throw error
+    }
+  }, [userId])
+
   async function handleSignIn() {
     const services = servicesRef.current
     if (!services?.auth || !allowedEmails.length) return
@@ -312,7 +348,6 @@ function App() {
     }
     setProfile(values)
     setProfileLoading(false)
-    setActiveTab('today')
     setAppSuccess('Đã lưu hồ sơ trên thiết bị. Đang đồng bộ lên đám mây...')
     try {
       const { db, firestoreSdk } = await getFirestoreContext()
@@ -368,6 +403,7 @@ function App() {
       protein: Number(food.protein),
       carbs: Number(food.carbs),
       fat: Number(food.fat),
+      fiber: Number(food.fiber) || 0,
     }, date)
   }
 
@@ -426,6 +462,9 @@ function App() {
 
   const userName = user.displayName?.split(' ')[0] || 'Bạn'
   const needsProfile = !profile
+  const visibleNavigation = needsProfile
+    ? navigation.filter(({ id }) => id === 'profile' || id === 'goals')
+    : navigation
 
   function navigate(tab) {
     playClick()
@@ -445,15 +484,13 @@ function App() {
       <header className="app-header">
         <div className="header-inner">
           <Brand />
-          {!needsProfile && (
-            <nav className="desktop-nav" aria-label="Điều hướng chính">
-              {navigation.map(({ id, label, icon: Icon, soon }) => (
-                <button className={`nav-item ${activeTab === id ? 'active' : ''}`} type="button" onClick={() => navigate(id)} key={id}>
-                  <Icon size={16} /><span>{label}</span>{soon && <small>Coming Soon</small>}
-                </button>
-              ))}
-            </nav>
-          )}
+          <nav className="desktop-nav" aria-label="Điều hướng chính">
+            {visibleNavigation.map(({ id, label, icon: Icon, soon }) => (
+              <button className={`nav-item ${activeTab === id ? 'active' : ''}`} type="button" onClick={() => navigate(id)} key={id}>
+                <Icon size={16} /><span>{label}</span>{soon && <small>Coming Soon</small>}
+              </button>
+            ))}
+          </nav>
           <div className="account-area">
             <span className="account-greeting">Xin chào, <strong>{userName}</strong></span>
             <button type="button" className="avatar-button" onClick={() => navigate('profile')} aria-label="Mở hồ sơ">
@@ -470,12 +507,12 @@ function App() {
               {soundEnabledState ? <Volume2 size={17} /> : <VolumeX size={17} />}
             </button>
             <button type="button" className="sign-out-button" onClick={handleSignOut} aria-label="Đăng xuất"><LogOut size={17} /></button>
-            {!needsProfile && <button className="mobile-menu-button" type="button" onClick={() => { playClick(); setMenuOpen(!menuOpen) }} aria-label="Mở menu">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>}
+            <button className="mobile-menu-button" type="button" onClick={() => { playClick(); setMenuOpen(!menuOpen) }} aria-label="Mở menu">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
           </div>
         </div>
-        {menuOpen && !needsProfile && (
+        {menuOpen && (
           <nav className="mobile-dropdown" aria-label="Điều hướng di động">
-            {navigation.map(({ id, label, icon: Icon, soon }) => <button type="button" key={id} onClick={() => navigate(id)}><Icon size={17} />{label}{soon && <small>Coming Soon</small>}</button>)}
+            {visibleNavigation.map(({ id, label, icon: Icon, soon }) => <button type="button" key={id} onClick={() => navigate(id)}><Icon size={17} />{label}{soon && <small>Coming Soon</small>}</button>)}
           </nav>
         )}
       </header>
@@ -483,11 +520,14 @@ function App() {
       {appError && <div className="global-error" role="alert"><span>{appError}</span><button type="button" onClick={() => setAppError('')} aria-label="Đóng thông báo"><X size={16} /></button></div>}
       {appSuccess && <div className="global-success" role="status"><span>{appSuccess}</span><button type="button" onClick={() => setAppSuccess('')} aria-label="Đóng thông báo"><X size={16} /></button></div>}
       <main className={`main-content ${needsProfile ? 'first-profile-content' : ''}`}>
-        {needsProfile || activeTab === 'profile' ? (
-          <ProfileForm key={profile ? 'existing-profile' : 'new-profile'} profile={profile || {}} user={user} onSave={saveProfile} onCancel={profile ? () => navigate('today') : undefined} saving={savingProfile} />
+        {activeTab === 'profile' || activeTab === 'goals' ? (
+          <ProfileForm key={userId} view={activeTab} profile={profile || {}} user={user} onSave={saveProfile} onNavigate={navigate} saving={savingProfile} />
+        ) : needsProfile ? (
+          <ProfileForm key={userId} view="profile" profile={{}} user={user} onSave={saveProfile} onNavigate={navigate} saving={savingProfile} />
         ) : activeTab === 'today' ? (
           <DailyTracker
             profile={profile}
+            userId={userId}
             logs={selectedLogs}
             calorieRefreshKey={logs.length}
             savedFoods={savedFoods}
@@ -498,6 +538,8 @@ function App() {
             onSaveFood={saveFood}
             onQuickAddFood={addSavedFood}
             onLoadCalorieLogs={loadCalorieLogs}
+            onLoadDailyStats={loadDailyStats}
+            onSaveDailyStats={saveDailyStats}
             saving={savingFood}
           />
         ) : activeTab === 'progress' ? (
@@ -506,15 +548,13 @@ function App() {
           </Suspense>
         ) : <ComingSoon />}
       </main>
-      {!needsProfile && (
-        <nav className="mobile-tab-bar" aria-label="Điều hướng chính">
-          {navigation.map(({ id, label, icon: Icon, soon }) => (
-            <button type="button" key={id} className={activeTab === id ? 'active' : ''} onClick={() => navigate(id)}>
-              <span className="mobile-tab-icon"><Icon size={19} />{soon && <i />}</span><small>{label}</small>
-            </button>
-          ))}
-        </nav>
-      )}
+      <nav className="mobile-tab-bar" aria-label="Điều hướng chính" style={{ gridTemplateColumns: `repeat(${visibleNavigation.length}, minmax(0, 1fr))` }}>
+        {visibleNavigation.map(({ id, label, icon: Icon, soon }) => (
+          <button type="button" key={id} className={activeTab === id ? 'active' : ''} onClick={() => navigate(id)}>
+            <span className="mobile-tab-icon"><Icon size={19} />{soon && <i />}</span><small>{label}</small>
+          </button>
+        ))}
+      </nav>
       <footer className="app-footer"><Brand /><span>Nuôi dưỡng phiên bản khỏe mạnh hơn của bạn.</span><button type="button" onClick={handleSignOut}><LogOut size={14} /> Đăng xuất</button></footer>
     </div>
   )

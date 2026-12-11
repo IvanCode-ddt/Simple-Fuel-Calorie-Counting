@@ -23,10 +23,51 @@ const numericFields = [
   ['targetFat', 'Chất béo', 'g'],
 ]
 
+function positiveNumber(value, fallback) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function nonNegativeNumber(value, fallback) {
+  if (typeof value === 'string' && !value.trim()) return fallback
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+function makeProfileData(values, user) {
+  const body = {
+    gender: values.gender === 'male' ? 'male' : 'female',
+    age: positiveNumber(values.age, 18),
+    height: positiveNumber(values.height, 165),
+    currentWeight: positiveNumber(values.currentWeight, 60),
+    targetWeight: positiveNumber(values.targetWeight, positiveNumber(values.currentWeight, 60)),
+    activityLevel: Object.prototype.hasOwnProperty.call(activityLabels, values.activityLevel)
+      ? values.activityLevel
+      : 'moderate',
+    goal: Object.prototype.hasOwnProperty.call(goalLabels, values.goal) ? values.goal : 'maintain',
+  }
+  const calculated = calculateNutrition(body)
+  const targetCalories = positiveNumber(values.targetCalories, calculated?.targetCalories || 1800)
+  return {
+    ...body,
+    targetCalories,
+    targetProtein: positiveNumber(values.targetProtein, calculated?.targetProtein || body.currentWeight * 2),
+    targetCarbs: nonNegativeNumber(
+      values.targetCarbs,
+      calculated?.targetCarbs ?? Math.max(0, Math.round((targetCalories - body.currentWeight * 8) / 4)),
+    ),
+    targetFat: positiveNumber(values.targetFat, calculated?.targetFat || 50),
+    email: user.email || '',
+    displayName: user.displayName || '',
+  }
+}
+
 export default function ProfileForm({ profile, user, onSave, onCancel, saving }) {
   const [values, setValues] = useState(() => ({ ...emptyProfile, ...profile }))
   const [calculation, setCalculation] = useState(null)
-  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
 
   function update(field, value) {
     const updated = { ...values, [field]: value }
@@ -48,10 +89,10 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
   function calculate() {
     const result = calculateNutrition(values)
     if (!result) {
-      setError('Vui lòng nhập giới tính, tuổi, chiều cao và cân nặng hợp lệ trước khi tính.')
+      setErrorMsg('Vui lòng nhập giới tính, tuổi, chiều cao và cân nặng hợp lệ trước khi tính.')
       return
     }
-    setError('')
+    setErrorMsg('')
     setCalculation(result)
     setValues((current) => ({
       ...current,
@@ -64,34 +105,20 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
 
   async function submit(event) {
     event.preventDefault()
-    const required = ['age', 'height', 'currentWeight', 'targetWeight']
-    if (required.some((field) => !Number(values[field]) || Number(values[field]) <= 0)) {
-      setError('Vui lòng điền đầy đủ các thông tin cơ thể hợp lệ.')
-      return
-    }
-    if (numericFields.some(([field]) => !Number(values[field]) || Number(values[field]) <= 0)) {
-      setError('Hãy tính mục tiêu hoặc nhập đầy đủ các chỉ số dinh dưỡng.')
-      return
-    }
-    setError('')
+    setSubmitting(true)
+    setErrorMsg('')
+    setSuccessMsg('')
     try {
-      await onSave({
-        ...values,
-        age: Number(values.age),
-        height: Number(values.height),
-        currentWeight: Number(values.currentWeight),
-        targetWeight: Number(values.targetWeight),
-        targetCalories: Number(values.targetCalories),
-        targetProtein: Number(values.targetProtein),
-        targetCarbs: Number(values.targetCarbs),
-        targetFat: Number(values.targetFat),
-        email: user.email || '',
-        displayName: user.displayName || '',
-      })
-    } catch {
-      setError('Chưa thể lưu hồ sơ. Vui lòng kiểm tra kết nối và thử lại.')
+      await onSave(makeProfileData(values, user))
+      setSuccessMsg('Hồ sơ đã được lưu thành công.')
+    } catch (error) {
+      setErrorMsg(error.message || 'Chưa thể lưu hồ sơ. Vui lòng thử lại.')
+    } finally {
+      setSubmitting(false)
     }
   }
+
+  const isSaving = saving || submitting
 
   return (
     <section className="profile-page">
@@ -109,7 +136,7 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
         </div>
       </header>
 
-      <form className="panel profile-form" onSubmit={submit}>
+      <form className="panel profile-form" onSubmit={submit} noValidate>
         <div className="form-section-title">
           <span className="section-number">01</span>
           <div><h2>Thông tin cơ thể</h2><p>Cập nhật để tính toán chính xác hơn</p></div>
@@ -177,10 +204,11 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
           ))}
         </div>
         <p className="form-hint">Công thức gợi ý: protein 2 g/kg, chất béo 25% tổng năng lượng. Bạn có thể điều chỉnh thủ công.</p>
-        {error && <div className="notice notice-error" role="alert">{error}</div>}
+        {errorMsg && <div className="notice notice-error" role="alert">{errorMsg}</div>}
+        {successMsg && <div className="notice notice-success" role="status">{successMsg}</div>}
         <div className="form-actions">
           {onCancel && <button className="button button-quiet" type="button" onClick={onCancel}>Hủy</button>}
-          <button className="button button-primary" type="submit" disabled={saving}><Save size={16} />{saving ? 'Đang lưu...' : 'Lưu hồ sơ'}</button>
+          <button className="button button-primary" type="submit" disabled={isSaving}><Save size={16} />{isSaving ? 'Đang lưu...' : 'Lưu hồ sơ'}</button>
         </div>
       </form>
     </section>

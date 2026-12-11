@@ -5,7 +5,7 @@
 ## Chạy trên máy
 
 1. Cài Node.js 20 trở lên.
-2. Sao chép `.env.example` thành `.env` và điền cấu hình Firebase cùng danh sách email được phép, phân cách bằng dấu phẩy.
+2. Sao chép `.env.example` thành `.env` và điền cấu hình Firebase, danh sách email được phép cùng Gemini API key.
 3. Trong Firebase Console, bật Google ở mục Authentication và tạo cơ sở dữ liệu Cloud Firestore.
 4. Chạy:
 
@@ -27,6 +27,8 @@ Thêm các GitHub Actions Secrets sau trong Settings → Secrets and variables �
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 - `VITE_ALLOWED_EMAILS` (email được phép, phân cách bằng dấu phẩy)
+- `VITE_GEMINI_API_KEY`
+- `VITE_GEMINI_MODEL` (không bắt buộc; mặc định `gemini-3.5-flash-lite`)
 
 Workflow `.github/workflows/deploy.yml` tự build và triển khai khi có thay đổi trên nhánh `main`. Trong Settings → Pages, chọn GitHub Actions làm nguồn triển khai. Thêm tên miền GitHub Pages vào danh sách miền được phép trong Firebase Authentication.
 
@@ -38,3 +40,5 @@ Workflow `.github/workflows/deploy.yml` tự build và triển khai khi có thay
 - `users/{uid}/weightLogs/{YYYY-MM-DD}`: cân nặng mới nhất trong ngày.
 
 Firebase Web SDK được đóng gói vào ứng dụng trình duyệt; các giá trị cấu hình `VITE_*` không phải bí mật máy chủ. Hãy cấu hình Firestore Security Rules để chỉ tài khoản đã xác thực được đọc/ghi dữ liệu của chính UID đó.
+
+Gemini API key được gọi từ trình duyệt nên sẽ xuất hiện trong bundle đã build; hãy giới hạn key cho Generative Language API, cấu hình quota và theo dõi mức sử dụng trong Google Cloud.

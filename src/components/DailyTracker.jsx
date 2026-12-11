@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { Apple, ArrowLeft, ArrowRight, Check, ChevronDown, Plus, Trash2, Utensils } from 'lucide-react'
+import {
+  AlertCircle, Apple, ArrowLeft, ArrowRight, Check, ChevronDown, LoaderCircle, Plus, Sparkles, Trash2, Utensils,
+} from 'lucide-react'
+import { estimateNutrition } from '../utils/aiNutrition'
 import { dateKey } from '../utils/nutrition'
 
 const blankFood = { name: '', calories: '', protein: '', carbs: '', fat: '' }
@@ -21,6 +24,9 @@ export default function DailyTracker({
   const [food, setFood] = useState(blankFood)
   const [saveFood, setSaveFood] = useState(false)
   const [error, setError] = useState('')
+  const [aiDescription, setAiDescription] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
   const totals = logs.reduce((sum, item) => ({
     calories: sum.calories + Number(item.calories || 0),
     protein: sum.protein + Number(item.protein || 0),
@@ -38,6 +44,33 @@ export default function DailyTracker({
     const date = new Date(`${selectedDate}T00:00:00`)
     date.setDate(date.getDate() + amount)
     setSelectedDate(dateKey(date))
+  }
+
+  async function analyzeFood() {
+    if (aiLoading) return
+    if (!aiDescription.trim()) {
+      setAiError('Hãy nhập mô tả món ăn trước khi phân tích.')
+      return
+    }
+
+    setAiLoading(true)
+    setAiError('')
+    try {
+      const nutrition = await estimateNutrition(aiDescription)
+      setFood((current) => ({ ...current, ...nutrition }))
+      setError('')
+    } catch (analysisError) {
+      setAiError(analysisError.message || 'Không thể phân tích món ăn. Vui lòng thử lại.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  function handleAiKeyDown(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void analyzeFood()
+    }
   }
 
   async function submit(event) {
@@ -144,6 +177,25 @@ export default function DailyTracker({
               <span className="quick-add-icon"><Plus size={18} /></span>
             </div>
             <form className="quick-food-form" onSubmit={submit}>
+              <div className="ai-nutrition-box">
+                <label className="ai-nutrition-title" htmlFor="ai-food-description"><Sparkles size={15} /> Phân tích món ăn bằng AI</label>
+                <div className="ai-nutrition-controls">
+                  <input
+                    id="ai-food-description"
+                    type="text"
+                    value={aiDescription}
+                    onChange={(event) => setAiDescription(event.target.value)}
+                    onKeyDown={handleAiKeyDown}
+                    placeholder="Ví dụ: 1 tô phở bò tái nạm vừa, 1 ly cà phê sữa đá..."
+                    aria-label="Mô tả món ăn cần phân tích"
+                  />
+                  <button className="button button-primary ai-analyze-button" type="button" onClick={analyzeFood} disabled={aiLoading}>
+                    {aiLoading ? <><LoaderCircle size={15} className="ai-spin" /> Đang tính...</> : <><Sparkles size={14} /> Phân tích</>}
+                  </button>
+                </div>
+                <p className="ai-nutrition-warning"><AlertCircle size={13} /> <span>Lưu ý: AI tính dựa trên số liệu trung bình, không phải giá trị dinh dưỡng tuyệt đối của món bạn vừa ăn.</span></p>
+              </div>
+              {aiError && <p className="ai-nutrition-error" role="alert">{aiError}</p>}
               <label className="field"><span>Tên món ăn</span><input value={food.name} onChange={(event) => setFood({ ...food, name: event.target.value })} placeholder="Ví dụ: Cơm gà áp chảo" /></label>
               <label className="field"><span>Năng lượng</span><div className="input-unit"><input type="number" min="1" value={food.calories} onChange={(event) => setFood({ ...food, calories: event.target.value })} placeholder="0" /><i>kcal</i></div></label>
               <div className="quick-macro-fields">

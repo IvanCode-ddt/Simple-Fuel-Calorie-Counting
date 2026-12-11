@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, UserRound, X,
 } from 'lucide-react'
@@ -34,13 +34,30 @@ function Brand() {
   return <a className="brand" href="#" onClick={(event) => event.preventDefault()} aria-label="Simple Fuel"><span className="brand-symbol"><Flame size={18} fill="currentColor" /></span><span>simple<span>fuel</span></span></a>
 }
 
+function readProfileCache(uid) {
+  try {
+    const stored = localStorage.getItem(`sf_profile_${uid}`)
+    if (!stored) return null
+    const cached = JSON.parse(stored)
+    return cached && typeof cached === 'object' && !Array.isArray(cached) ? cached : null
+  } catch {
+    return null
+  }
+}
+
+function writeProfileCache(uid, profileData) {
+  localStorage.setItem(`sf_profile_${uid}`, JSON.stringify(profileData))
+}
+
 function App() {
   const [user, setUser] = useState(null)
-  const [services, setServices] = useState(null)
+  const [servicesReady, setServicesReady] = useState(false)
+  const servicesRef = useRef(null)
   const [authLoading, setAuthLoading] = useState(isFirebaseConfigured)
   const [signInLoading, setSignInLoading] = useState(false)
   const [authError, setAuthError] = useState('')
   const [appError, setAppError] = useState('')
+  const [appSuccess, setAppSuccess] = useState('')
   const [profile, setProfile] = useState(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
@@ -52,6 +69,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('today')
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
   const [menuOpen, setMenuOpen] = useState(false)
+  const userId = user?.uid || ''
 
   useEffect(() => {
     if (!isFirebaseConfigured) return undefined
@@ -61,7 +79,8 @@ function App() {
       .then(({ initializeFirebase }) => initializeFirebase())
       .then((loadedServices) => {
         if (cancelled || !loadedServices) return
-        setServices(loadedServices)
+        servicesRef.current = loadedServices
+        setServicesReady(true)
         unsubscribe = loadedServices.authSdk.onAuthStateChanged(loadedServices.auth, async (currentUser) => {
           if (!currentUser) {
             setUser(null)
@@ -85,8 +104,11 @@ function App() {
             return
           }
           setAuthError('')
+          const cachedProfile = readProfileCache(currentUser.uid)
+          setProfile(cachedProfile)
+          setProfileLoading(!cachedProfile)
+          if (cachedProfile) setActiveTab('today')
           setUser(currentUser)
-          setProfileLoading(true)
           setAuthLoading(false)
         })
       })
@@ -101,48 +123,119 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!user || !services?.db) return undefined
-    const { db, firestoreSdk } = services
-
-    const profileUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.doc(db, 'users', user.uid), (snapshot) => {
-      if (snapshot.exists()) {
-        setProfile(snapshot.data())
-      } else {
-        setProfile(null)
+    if (!userId || !servicesRef.current) return undefined
+    const services = servicesRef.current
+    let cancelled = false
+    let timerId
+    let getDocTimeoutId
+    let profileUnsubscribe
+    let foodUnsubscribe
+    let savedFoodUnsubscribe
+    let weightUnsubscribe
+    const cachedProfile = Boolean(readProfileCache(userId))
+    let profileResolved = cachedProfile
+    const openProfileIfEmpty = (message) => {
+      if (!profileResolved) {
         setActiveTab('profile')
+        if (message) setAppError(message)
       }
       setProfileLoading(false)
-    }, (error) => {
-      setAppError(`Không thể tải hồ sơ: ${error.message}`)
-      setProfileLoading(false)
-    })
-    const foodUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', user.uid, 'foodLogs'), (snapshot) => {
-      setLogs(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
-    }, (error) => setAppError(`Không thể tải nhật ký ăn uống: ${error.message}`))
-    const savedFoodUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', user.uid, 'savedFoods'), (snapshot) => {
-      setSavedFoods(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
-    }, (error) => setAppError(`Không thể tải món ăn đã lưu: ${error.message}`))
-    const weightUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', user.uid, 'weightLogs'), (snapshot) => {
-      setWeightLogs(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
-    }, (error) => setAppError(`Không thể tải lịch sử cân nặng: ${error.message}`))
-    return () => {
-      profileUnsubscribe()
-      foodUnsubscribe()
-      savedFoodUnsubscribe()
-      weightUnsubscribe()
     }
-  }, [user, services])
 
-  const selectedLogs = useMemo(
-    () => logs.filter((item) => item.date === selectedDate).sort((a, b) => {
-      const first = a.createdAt?.toMillis?.() || 0
-      const second = b.createdAt?.toMillis?.() || 0
-      return first - second
-    }),
-    [logs, selectedDate],
-  )
+    timerId = window.setTimeout(() => {
+      openProfileIfEmpty('Hồ sơ chưa tải kịp. Bạn có thể tiếp tục cập nhật và lưu hồ sơ.')
+    }, 4000)
+
+    services.loadFirestore().then(({ db, firestoreSdk }) => {
+      if (cancelled) return
+      const profileRef = firestoreSdk.doc(db, 'users', userId)
+      const syncProfile = (snapshot) => {
+        if (cancelled) return
+        if (!snapshot.exists() && snapshot.metadata.fromCache) return
+        profileResolved = true
+        window.clearTimeout(timerId)
+        window.clearTimeout(getDocTimeoutId)
+        if (snapshot.exists()) {
+          const data = snapshot.data()
+          setProfile(data)
+          try {
+            writeProfileCache(userId, data)
+          } catch (error) {
+            setAppError(`Không thể lưu bản sao hồ sơ trên thiết bị: ${error.message}`)
+          }
+          setProfileLoading(false)
+        } else {
+          profileResolved = false
+          setProfile(null)
+          setActiveTab('profile')
+          setProfileLoading(false)
+        }
+      }
+
+      const profileRequest = firestoreSdk.getDoc(profileRef)
+        .then((snapshot) => ({ snapshot }))
+        .catch((error) => ({ error }))
+      const timeoutRequest = new Promise((resolve) => {
+        getDocTimeoutId = window.setTimeout(() => resolve({ timedOut: true }), 4000)
+      })
+      Promise.race([profileRequest, timeoutRequest]).then((result) => {
+        if (cancelled) return
+        window.clearTimeout(getDocTimeoutId)
+        if (result.timedOut) {
+          openProfileIfEmpty('Tải hồ sơ quá 4 giây. Bạn có thể cập nhật và lưu hồ sơ ngay.')
+        } else if (result.error) {
+          setAppError(`Không thể tải hồ sơ từ Firestore: ${result.error.message}`)
+          openProfileIfEmpty()
+        } else {
+          syncProfile(result.snapshot)
+        }
+      })
+
+      profileUnsubscribe = firestoreSdk.onSnapshot(profileRef, syncProfile, (error) => {
+        if (cancelled) return
+        setAppError(`Không thể đồng bộ hồ sơ: ${error.message}`)
+        openProfileIfEmpty()
+      })
+      foodUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', userId, 'foodLogs'), (snapshot) => {
+        if (!cancelled) setLogs(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
+      }, (error) => setAppError(`Không thể tải nhật ký ăn uống: ${error.message}`))
+      savedFoodUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', userId, 'savedFoods'), (snapshot) => {
+        if (!cancelled) setSavedFoods(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
+      }, (error) => setAppError(`Không thể tải món ăn đã lưu: ${error.message}`))
+      weightUnsubscribe = firestoreSdk.onSnapshot(firestoreSdk.collection(db, 'users', userId, 'weightLogs'), (snapshot) => {
+        if (!cancelled) setWeightLogs(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
+      }, (error) => setAppError(`Không thể tải lịch sử cân nặng: ${error.message}`))
+    }).catch((error) => {
+      if (cancelled) return
+      setAppError(`Không thể kết nối Firestore: ${error.message}`)
+      openProfileIfEmpty()
+    })
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timerId)
+      window.clearTimeout(getDocTimeoutId)
+      profileUnsubscribe?.()
+      foodUnsubscribe?.()
+      savedFoodUnsubscribe?.()
+      weightUnsubscribe?.()
+    }
+  }, [userId])
+
+  const selectedLogs = logs.filter((item) => item.date === selectedDate).sort((a, b) => {
+    const first = a.createdAt?.toMillis?.() || 0
+    const second = b.createdAt?.toMillis?.() || 0
+    return first - second
+  })
+
+  async function getFirestoreContext() {
+    const services = servicesRef.current
+    if (!services) throw new Error('Dịch vụ Firebase chưa sẵn sàng.')
+    return services.loadFirestore()
+  }
 
   async function handleSignIn() {
+    const services = servicesRef.current
     if (!services?.auth || !allowedEmails.length) return
     setSignInLoading(true)
     setAuthError('')
@@ -153,7 +246,10 @@ function App() {
         setAuthError('Tài khoản của bạn chưa được cấp quyền truy cập Simple-Fuel.')
         await services.authSdk.signOut(services.auth)
       } else {
-        setProfileLoading(true)
+        const cachedProfile = readProfileCache(result.user.uid)
+        setProfile(cachedProfile)
+        setProfileLoading(!cachedProfile)
+        if (cachedProfile) setActiveTab('today')
         setUser(result.user)
       }
     } catch (error) {
@@ -164,27 +260,45 @@ function App() {
   }
 
   async function handleSignOut() {
+    const services = servicesRef.current
     if (!services?.auth) return
     try {
       await services.authSdk.signOut(services.auth)
       setProfile(null)
       setActiveTab('today')
       setAppError('')
+      setAppSuccess('')
     } catch (error) {
       setAppError(`Không thể đăng xuất: ${error.message}`)
     }
   }
 
   async function saveProfile(values) {
-    if (!services?.db || !user) throw new Error('Dịch vụ lưu trữ chưa sẵn sàng.')
+    if (!user) throw new Error('Tài khoản chưa đăng nhập.')
     setSavingProfile(true)
+    setAppError('')
+    setAppSuccess('')
     try {
-      await services.firestoreSdk.setDoc(services.firestoreSdk.doc(services.db, 'users', user.uid), {
-        ...values, updatedAt: services.firestoreSdk.serverTimestamp(),
+      writeProfileCache(user.uid, values)
+    } catch (error) {
+      setAppError(`Không thể lưu hồ sơ trên thiết bị: ${error.message}`)
+      setSavingProfile(false)
+      throw error
+    }
+    setProfile(values)
+    setProfileLoading(false)
+    setActiveTab('today')
+    setAppSuccess('Đã lưu hồ sơ trên thiết bị. Đang đồng bộ lên đám mây...')
+    try {
+      const { db, firestoreSdk } = await getFirestoreContext()
+      await firestoreSdk.setDoc(firestoreSdk.doc(db, 'users', user.uid), {
+        ...values,
+        updatedAt: firestoreSdk.serverTimestamp(),
       }, { merge: true })
-      setActiveTab('today')
+      setAppSuccess('Hồ sơ đã được lưu và đồng bộ thành công.')
     } catch (error) {
       setAppError(`Không thể lưu hồ sơ: ${error.message}`)
+      setAppSuccess('')
       throw error
     } finally {
       setSavingProfile(false)
@@ -192,12 +306,13 @@ function App() {
   }
 
   async function addFood(values, date) {
-    if (!services?.db || !user) throw new Error('Dịch vụ lưu trữ chưa sẵn sàng.')
+    if (!user) throw new Error('Tài khoản chưa đăng nhập.')
     setSavingFood(true)
     try {
-      await services.firestoreSdk.addDoc(
-        services.firestoreSdk.collection(services.db, 'users', user.uid, 'foodLogs'),
-        { ...values, date, createdAt: services.firestoreSdk.serverTimestamp() },
+      const { db, firestoreSdk } = await getFirestoreContext()
+      await firestoreSdk.addDoc(
+        firestoreSdk.collection(db, 'users', user.uid, 'foodLogs'),
+        { ...values, date, createdAt: firestoreSdk.serverTimestamp() },
       )
     } catch (error) {
       setAppError(`Không thể thêm món ăn: ${error.message}`)
@@ -208,10 +323,11 @@ function App() {
   }
 
   async function saveFood(values) {
-    if (!services?.db || !user) throw new Error('Dịch vụ lưu trữ chưa sẵn sàng.')
+    if (!user) throw new Error('Tài khoản chưa đăng nhập.')
     try {
-      await services.firestoreSdk.addDoc(
-        services.firestoreSdk.collection(services.db, 'users', user.uid, 'savedFoods'),
+      const { db, firestoreSdk } = await getFirestoreContext()
+      await firestoreSdk.addDoc(
+        firestoreSdk.collection(db, 'users', user.uid, 'savedFoods'),
         values,
       )
     } catch (error) {
@@ -231,10 +347,11 @@ function App() {
   }
 
   async function deleteFood(logId) {
-    if (!services?.db || !user) return
+    if (!user) return
     try {
-      await services.firestoreSdk.deleteDoc(
-        services.firestoreSdk.doc(services.db, 'users', user.uid, 'foodLogs', logId),
+      const { db, firestoreSdk } = await getFirestoreContext()
+      await firestoreSdk.deleteDoc(
+        firestoreSdk.doc(db, 'users', user.uid, 'foodLogs', logId),
       )
     } catch (error) {
       setAppError(`Không thể xóa món ăn: ${error.message}`)
@@ -242,17 +359,18 @@ function App() {
   }
 
   async function saveWeight(weight, date) {
-    if (!services?.db || !user) throw new Error('Dịch vụ lưu trữ chưa sẵn sàng.')
+    if (!user) throw new Error('Tài khoản chưa đăng nhập.')
     setSavingWeight(true)
     try {
+      const { db, firestoreSdk } = await getFirestoreContext()
       await Promise.all([
-        services.firestoreSdk.setDoc(
-          services.firestoreSdk.doc(services.db, 'users', user.uid, 'weightLogs', date),
-          { date, weight, updatedAt: services.firestoreSdk.serverTimestamp() },
+        firestoreSdk.setDoc(
+          firestoreSdk.doc(db, 'users', user.uid, 'weightLogs', date),
+          { date, weight, updatedAt: firestoreSdk.serverTimestamp() },
         ),
-        services.firestoreSdk.setDoc(
-          services.firestoreSdk.doc(services.db, 'users', user.uid),
-          { currentWeight: weight, updatedAt: services.firestoreSdk.serverTimestamp() },
+        firestoreSdk.setDoc(
+          firestoreSdk.doc(db, 'users', user.uid),
+          { currentWeight: weight, updatedAt: firestoreSdk.serverTimestamp() },
           { merge: true },
         ),
       ])
@@ -272,7 +390,7 @@ function App() {
       onSignIn={handleSignIn}
       loading={signInLoading}
       error={authError}
-      firebaseReady={isFirebaseConfigured && Boolean(services)}
+      firebaseReady={isFirebaseConfigured && servicesReady}
       allowlistReady={allowedEmails.length > 0}
     />
   }
@@ -319,6 +437,7 @@ function App() {
       </header>
 
       {appError && <div className="global-error" role="alert"><span>{appError}</span><button type="button" onClick={() => setAppError('')} aria-label="Đóng thông báo"><X size={16} /></button></div>}
+      {appSuccess && <div className="global-success" role="status"><span>{appSuccess}</span><button type="button" onClick={() => setAppSuccess('')} aria-label="Đóng thông báo"><X size={16} /></button></div>}
       <main className={`main-content ${needsProfile ? 'first-profile-content' : ''}`}>
         {needsProfile || activeTab === 'profile' ? (
           <ProfileForm key={profile ? 'existing-profile' : 'new-profile'} profile={profile || {}} user={user} onSave={saveProfile} onCancel={profile ? () => navigate('today') : undefined} saving={savingProfile} />

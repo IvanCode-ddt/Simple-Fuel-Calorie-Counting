@@ -88,12 +88,20 @@ export default function Progress({ profile, weightLogs, onSaveWeight, saving }) 
           <div className="chart-wrap">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 14, right: 12, left: -18, bottom: 4 }}>
-                <CartesianGrid stroke="#edf0eb" strokeDasharray="4 5" vertical={false} />
-                <XAxis dataKey="date" tickFormatter={(value) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' })} tickLine={false} axisLine={false} tick={{ fill: '#9aa39b', fontSize: 11 }} minTickGap={24} />
-                <YAxis domain={['dataMin - 2', 'dataMax + 2']} tickLine={false} axisLine={false} tick={{ fill: '#9aa39b', fontSize: 11 }} tickFormatter={(value) => `${value}`} />
-                <Tooltip content={<WeightTooltip />} />
-                {profile.targetWeight && <ReferenceLine y={Number(profile.targetWeight)} stroke="#e8a77c" strokeDasharray="5 5" />}
-                <Line type="monotone" dataKey="weight" stroke="#688875" strokeWidth={3} dot={{ r: 4, fill: '#688875', stroke: '#fff', strokeWidth: 2 }} activeDot={{ r: 6, fill: '#688875', stroke: '#fff', strokeWidth: 2 }} />
+                <CartesianGrid stroke="#1e293b" strokeDasharray="4 5" vertical={false} />
+                <XAxis dataKey="date" tickFormatter={(value) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' })} tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} minTickGap={24} />
+                <YAxis domain={['dataMin - 2', 'dataMax + 2']} tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} tickFormatter={(value) => `${value}`} />
+                <Tooltip
+                  content={<WeightTooltip />}
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    borderColor: '#334155',
+                    color: '#f8fafc',
+                    borderRadius: '0.5rem',
+                  }}
+                />
+                {profile.targetWeight && <ReferenceLine y={Number(profile.targetWeight)} stroke="#fbbf24" strokeDasharray="5 5" />}
+                <Line type="monotone" dataKey="weight" stroke="#34d399" strokeWidth={3} dot={{ r: 4, fill: '#34d399', stroke: '#0f172a', strokeWidth: 2 }} activeDot={{ r: 6, fill: '#34d399', stroke: '#0f172a', strokeWidth: 2 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>

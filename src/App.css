@@ -33,6 +33,43 @@
 .global-success button { border: 0; color: inherit; background: transparent; }
 
 .daily-heading { margin: 0 0 26px; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+.daily-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.daily-title-row h1 { margin: 0 0 4px; }
+.today-button { margin-bottom: 4px; padding: 5px 8px; border: 1px solid #334155; border-radius: 7px; color: #6ee7b7; background: #1e293b; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.today-button:hover { background: #334155; }
+.calorie-history-widget { flex: 1; max-width: 448px; min-width: 0; margin: 0 16px; }
+.calorie-history-mini { width: 100%; min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border: 1px solid #1e293b; border-radius: 12px; color: #f1f5f9; background: rgba(15, 23, 42, .9); text-align: left; cursor: pointer; transition: background .2s, border-color .2s, box-shadow .2s; }
+.calorie-history-mini:hover { border-color: rgba(16, 185, 129, .5); background: #1e293b; }
+.calorie-history-mini-copy { min-width: 0; display: grid; gap: 4px; }
+.calorie-history-mini-heading { display: flex; align-items: center; gap: 8px; }
+.calorie-history-mini-heading > strong { color: #e2e8f0; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.calorie-history-expand { display: inline-flex; align-items: center; gap: 3px; color: #94a3b8; font-size: 9px; transition: color .2s; white-space: nowrap; }
+.calorie-history-mini:hover .calorie-history-expand { color: #34d399; }
+.calorie-history-average { color: #cbd5e1; font-size: 10px; }
+.calorie-history-sparkline { flex: 0 0 120px; width: 120px; height: 38px; }
+.calorie-history-mini-chart { width: 100%; height: 38px; }
+.calorie-history-chart-loading { display: block; width: 120px; height: 38px; border-radius: 5px; background: #1e293b; }
+.calorie-history-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 23, .8); backdrop-filter: blur(5px); }
+.calorie-history-modal { width: 100%; max-width: 672px; max-height: min(90vh, 760px); overflow-y: auto; padding: 20px; border: 1px solid #1e293b; border-radius: 16px; color: #f1f5f9; background: #0f172a; box-shadow: 0 25px 60px rgba(0, 0, 0, .4); }
+.calorie-history-modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.calorie-history-modal-heading h2 { margin: 0; color: #f8fafc; font-size: 18px; font-weight: 700; }
+.calorie-history-modal-heading p { margin: 5px 0 0; color: #94a3b8; font-size: 11px; }
+.calorie-history-close { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #334155; border-radius: 9px; color: #cbd5e1; background: #1e293b; }
+.calorie-history-close:hover { color: #fff; background: #334155; }
+.calorie-history-range-tabs { display: flex; gap: 5px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 2px; }
+.calorie-history-range-tabs button { flex: 1 0 auto; padding: 8px 10px; border: 1px solid #334155; border-radius: 8px; color: #cbd5e1; background: #1e293b; font-size: 10px; white-space: nowrap; }
+.calorie-history-range-tabs button:hover { color: #6ee7b7; }
+.calorie-history-range-tabs button.active { border-color: #059669; color: #a7f3d0; background: rgba(6, 78, 59, .5); }
+.calorie-history-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 14px; }
+.calorie-history-stat-grid article { min-width: 0; display: grid; gap: 6px; padding: 10px; border: 1px solid #1e293b; border-radius: 9px; background: #111c30; }
+.calorie-history-stat-grid article span { color: #94a3b8; font-size: 9px; }
+.calorie-history-stat-grid article strong { overflow: hidden; color: #f1f5f9; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.calorie-history-chart { width: 100%; height: 260px; }
+.calorie-chart-tooltip { display: grid; gap: 5px; padding: 9px 11px; border: 1px solid #334155; border-radius: 8px; color: #f8fafc; background: #0f172a; box-shadow: 0 5px 14px rgba(2, 6, 23, .35); }
+.calorie-chart-tooltip span { color: #94a3b8; font-size: 10px; }
+.calorie-chart-tooltip strong { color: #f8fafc; font-size: 12px; }
+.calorie-history-loading { min-height: 150px; display: grid; place-items: center; color: #94a3b8; font-size: 12px; }
+.calorie-history-error { min-height: 120px; display: grid; place-items: center; color: #fda4af; font-size: 12px; text-align: center; }
 .eyebrow { display: block; color: #91a092; font-size: 9px; line-height: 1.4; font-weight: 700; letter-spacing: 1.3px; }
 .daily-heading h1, .page-heading h1, .coming-page h1 { margin: 5px 0 4px; color: var(--ink); font-family: Manrope, sans-serif; font-weight: 700; font-size: 31px; line-height: 1.24; letter-spacing: -1.2px; }
 .heading-period { color: #93ad94; }
@@ -40,9 +77,11 @@
 .date-picker { display: flex; align-items: center; background: #fff; height: 38px; border: 1px solid #e7ece5; border-radius: 9px; box-shadow: 0 2px 6px rgba(37,60,42,.025); }
 .date-picker > button { border: 0; padding: 0 10px; display: grid; place-items: center; height: 100%; color: #849186; background: transparent; }
 .date-picker > button:hover { color: var(--green-dark); }
-.date-picker label { position: relative; display: flex; align-items: center; gap: 7px; color: #627068; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.date-picker label { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; padding: 4px 0; color: #627068; font-size: 11px; font-weight: 600; cursor: pointer; transition: color .2s; white-space: nowrap; }
 .date-picker label > svg { color: #a0aaa0; }
-.date-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.date-picker label > span, .date-picker label > svg { pointer-events: none; }
+.date-picker input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.date-picker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .daily-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, .92fr); align-items: start; gap: 18px; }
 .daily-main-column, .daily-side-column { display: grid; gap: 18px; min-width: 0; }
 .panel { background: var(--paper); border: 1px solid #edf0eb; border-radius: 14px; box-shadow: 0 4px 16px rgba(36, 58, 38, .025); }
@@ -258,7 +297,9 @@
   .mobile-dropdown small { margin-left: auto; }
   .main-content { min-height: calc(100vh - 105px); padding: 25px 15px 90px; }
   .first-profile-content { padding-top: 25px; }
-  .daily-heading { flex-direction: column; align-items: flex-start; gap: 14px; margin-bottom: 17px; }
+  .daily-heading { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 17px; }
+  .daily-heading > div:first-child { align-self: flex-start; }
+  .calorie-history-widget { width: 100%; max-width: none; margin: 0; }
   .daily-heading h1 { font-size: 27px; }
   .daily-heading p { font-size: 11px; }
   .date-picker { align-self: stretch; justify-content: space-between; height: 39px; }
@@ -390,6 +431,7 @@
 }
 .date-picker { box-shadow: 0 2px 8px rgba(2, 6, 23, .25); }
 .date-picker label { color: #cbd5e1; }
+.date-picker label:hover { color: #34d399; }
 .date-picker > button, .date-picker label > svg { color: #94a3b8; }
 .date-picker > button:hover { color: #6ee7b7; }
 .panel { box-shadow: 0 6px 18px rgba(2, 6, 23, .22); }

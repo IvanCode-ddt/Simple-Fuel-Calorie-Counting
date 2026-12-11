@@ -134,9 +134,8 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
       <header className="page-heading">
         <div className="heading-icon"><UserRound size={20} /></div>
         <div>
-          <span className="eyebrow">THIẾT KẾ RIÊNG CHO BẠN</span>
           <h1>Hồ sơ sức khỏe</h1>
-          <p>Thông tin cơ thể giúp chúng mình tính mục tiêu phù hợp.</p>
+          <p>Chỉ số cơ thể &amp; mục tiêu macros</p>
         </div>
       </header>
 

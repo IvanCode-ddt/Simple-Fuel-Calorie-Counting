@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, UserRound, Volume2, VolumeX, X,
 } from 'lucide-react'
@@ -23,10 +23,9 @@ function ComingSoon() {
   return (
     <section className="coming-page">
       <div className="coming-art"><span className="coming-sun" /><span className="coming-hill hill-one" /><span className="coming-hill hill-two" /><Dumbbell size={36} /></div>
-      <span className="eyebrow">ĐANG ĐƯỢC CHUẨN BỊ</span>
-      <h1>Lịch tập của bạn<br />sắp xuất hiện<span className="heading-period">.</span></h1>
-      <p>Chúng mình đang xây dựng những kế hoạch tập luyện nhẹ nhàng, phù hợp với mục tiêu và nhịp sống của bạn.</p>
-      <span className="coming-pill"><Flame size={15} /> Coming Soon</span>
+      <span className="eyebrow">COMING SOON</span>
+      <h1>Lịch tập<span className="heading-period">.</span></h1>
+      <p>Tính năng theo dõi lịch tập đang được phát triển.</p>
     </section>
   )
 }
@@ -245,6 +244,18 @@ function App() {
     if (!services) throw new Error('Dịch vụ Firebase chưa sẵn sàng.')
     return services.loadFirestore()
   }
+
+  const loadCalorieLogs = useCallback(async (startDate, endDate) => {
+    if (!userId || !servicesRef.current) throw new Error('Tài khoản chưa đăng nhập.')
+    const { db, firestoreSdk } = await servicesRef.current.loadFirestore()
+    const foodLogs = firestoreSdk.collection(db, 'users', userId, 'foodLogs')
+    const constraints = []
+    if (startDate) constraints.push(firestoreSdk.where('date', '>=', startDate))
+    if (endDate) constraints.push(firestoreSdk.where('date', '<=', endDate))
+    const logsQuery = constraints.length ? firestoreSdk.query(foodLogs, ...constraints) : foodLogs
+    const snapshot = await firestoreSdk.getDocs(logsQuery)
+    return snapshot.docs.map((item) => item.data())
+  }, [userId])
 
   async function handleSignIn() {
     const services = servicesRef.current
@@ -478,6 +489,7 @@ function App() {
           <DailyTracker
             profile={profile}
             logs={selectedLogs}
+            calorieRefreshKey={logs.length}
             savedFoods={savedFoods}
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
@@ -485,6 +497,7 @@ function App() {
             onDeleteFood={deleteFood}
             onSaveFood={saveFood}
             onQuickAddFood={addSavedFood}
+            onLoadCalorieLogs={loadCalorieLogs}
             saving={savingFood}
           />
         ) : activeTab === 'progress' ? (

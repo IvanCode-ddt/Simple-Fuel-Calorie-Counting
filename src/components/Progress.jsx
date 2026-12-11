@@ -56,7 +56,7 @@ export default function Progress({ profile, weightLogs, onSaveWeight, saving }) 
     <section className="progress-page">
       <header className="page-heading progress-heading">
         <div className="heading-icon"><Activity size={20} /></div>
-        <div><span className="eyebrow">NHÌN LẠI HÀNH TRÌNH</span><h1>Tiến độ</h1><p>Thay đổi nhỏ, kết quả bền lâu.</p></div>
+        <div><h1>Tiến độ</h1><p>Biểu đồ cân nặng &amp; điều chỉnh calo</p></div>
       </header>
 
       <div className="progress-summary-grid">
@@ -110,13 +110,13 @@ export default function Progress({ profile, weightLogs, onSaveWeight, saving }) 
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="empty-chart"><span className="empty-illustration"><Activity size={23} /></span><strong>Hành trình của bạn bắt đầu từ đây</strong><span>Ghi lại cân nặng hôm nay để xem biểu đồ tiến độ.</span></div>
+          <div className="empty-chart"><span className="empty-illustration"><Activity size={23} /></span><strong>Chưa có dữ liệu cân nặng</strong><span>Nhập cân nặng hôm nay để bắt đầu biểu đồ.</span></div>
         )}
       </section>
 
       <section className={`suggestion-card ${suggestion ? 'suggestion-active' : ''}`}>
         <span className="suggestion-icon"><Sparkles size={18} /></span>
-        <div><span className="eyebrow">GỢI Ý ĐIỀU CHỈNH THÔNG MINH</span><p>{suggestion || 'Hãy ghi nhận cân nặng đều đặn trong 14 ngày để nhận gợi ý phù hợp với mục tiêu của bạn.'}</p></div>
+        <div><span className="eyebrow">GỢI Ý ĐIỀU CHỈNH</span><p>{suggestion || 'Cần dữ liệu cân nặng trong 14 ngày để tạo gợi ý điều chỉnh.'}</p></div>
         <span className="suggestion-sparkle">✳</span>
       </section>
     </section>

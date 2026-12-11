@@ -5,6 +5,7 @@ import {
 import { estimateNutrition } from '../utils/aiNutrition'
 import { dateKey } from '../utils/nutrition'
 import { playAiDone, playClick, playDelete, playError, playPop, playSuccess } from '../utils/sound'
+import CalorieHistoryWidget from './CalorieHistoryWidget'
 
 const blankFood = { name: '', calories: '', protein: '', carbs: '', fat: '' }
 const macroInfo = [
@@ -19,8 +20,14 @@ function formatSelectedDate(value) {
   return date.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+function formatHeaderDate(value) {
+  const date = new Date(`${value}T00:00:00`)
+  const formatted = date.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
+  return formatted.charAt(0).toLocaleUpperCase('vi-VN') + formatted.slice(1)
+}
+
 export default function DailyTracker({
-  profile, logs, savedFoods, selectedDate, setSelectedDate, onAddFood, onDeleteFood, onSaveFood, onQuickAddFood, saving,
+  profile, logs, calorieRefreshKey, savedFoods, selectedDate, setSelectedDate, onAddFood, onDeleteFood, onSaveFood, onQuickAddFood, onLoadCalorieLogs, saving,
 }) {
   const [food, setFood] = useState(blankFood)
   const [saveFood, setSaveFood] = useState(false)
@@ -28,6 +35,7 @@ export default function DailyTracker({
   const [aiDescription, setAiDescription] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [today] = useState(() => dateKey(new Date()))
   const totals = logs.reduce((sum, item) => ({
     calories: sum.calories + Number(item.calories || 0),
     protein: sum.protein + Number(item.protein || 0),
@@ -40,7 +48,10 @@ export default function DailyTracker({
     carbs: Number(profile.targetCarbs || 0),
     fat: Number(profile.targetFat || 0),
   }
-
+  const targetCalories = Number(profile?.targetCalories)
+  const targetSummary = targetCalories > 0
+    ? `Mục tiêu: ${targetCalories.toLocaleString('vi-VN')} kcal/ngày`
+    : ''
   function changeDate(amount) {
     playClick()
     const date = new Date(`${selectedDate}T00:00:00`)
@@ -133,13 +144,33 @@ export default function DailyTracker({
     <section className="daily-page">
       <header className="daily-heading">
         <div>
-          <span className="eyebrow">MỖI NGÀY MỘT CHÚT TỐT HƠN</span>
-          <h1>Hôm nay<span className="heading-period">.</span></h1>
-          <p>Chăm chút từng bữa ăn, lắng nghe cơ thể mình.</p>
+          <div className="daily-title-row">
+            <h1>{formatHeaderDate(selectedDate)}</h1>
+            {selectedDate !== today && (
+              <button className="today-button" type="button" onClick={() => { playClick(); setSelectedDate(today) }}>Về hôm nay</button>
+            )}
+          </div>
+          {targetSummary && <p>{targetSummary}</p>}
         </div>
+        <CalorieHistoryWidget targetCalories={targetCalories} onLoadLogs={onLoadCalorieLogs} refreshKey={calorieRefreshKey} />
         <div className="date-picker">
           <button type="button" aria-label="Ngày trước" onClick={() => changeDate(-1)}><ArrowLeft size={17} /></button>
-          <label><span>{formatSelectedDate(selectedDate)}</span><ChevronDown size={14} /><input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} aria-label="Chọn ngày" /></label>
+          <label className="date-picker-center relative flex flex-1 cursor-pointer items-center justify-center gap-2 py-1">
+            <span>{formatSelectedDate(selectedDate)}</span>
+            <ChevronDown size={14} />
+            <input
+              className="date-picker-input absolute inset-0 w-full h-full opacity-0 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              type="date"
+              value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)}
+              onClick={(event) => {
+                playClick()
+                event.currentTarget.showPicker?.()
+              }}
+              style={{ colorScheme: 'dark' }}
+              aria-label="Chọn ngày"
+            />
+          </label>
           <button type="button" aria-label="Ngày tiếp theo" onClick={() => changeDate(1)}><ArrowRight size={17} /></button>
         </div>
       </header>
@@ -171,7 +202,7 @@ export default function DailyTracker({
 
           <section className="panel food-log-panel">
             <div className="panel-heading">
-              <div><h2>Nhật ký bữa ăn</h2><p>{logs.length ? `${logs.length} món đã ghi lại` : 'Ghi lại những gì bạn đã thưởng thức'}</p></div>
+              <div><h2>Nhật ký bữa ăn</h2><p>{logs.length ? `${logs.length} món đã ghi lại` : 'Các món đã nhập trong ngày'}</p></div>
               <span className="meal-icon"><Utensils size={18} /></span>
             </div>
             {logs.length ? (

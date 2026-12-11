@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
-  Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, UserRound, X,
+  Activity, CalendarDays, Dumbbell, Flame, LogOut, Menu, UserRound, Volume2, VolumeX, X,
 } from 'lucide-react'
 import AuthScreen from './components/AuthScreen'
 import DailyTracker from './components/DailyTracker'
 import ProfileForm from './components/ProfileForm'
 import { allowedEmails, isFirebaseConfigured } from './firebaseConfig'
 import { dateKey } from './utils/nutrition'
+import { getSoundEnabled, playClick, playError, primeAudio, setSoundEnabled } from './utils/sound'
 import './App.css'
 
 const Progress = lazy(() => import('./components/Progress'))
@@ -69,7 +70,18 @@ function App() {
   const [activeTab, setActiveTab] = useState('today')
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
   const [menuOpen, setMenuOpen] = useState(false)
+  const [soundEnabledState, setSoundEnabledState] = useState(getSoundEnabled)
   const userId = user?.uid || ''
+
+  useEffect(() => {
+    const handleFirstInteraction = () => primeAudio()
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true })
+    window.addEventListener('keydown', handleFirstInteraction, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction)
+      window.removeEventListener('keydown', handleFirstInteraction)
+    }
+  }, [])
 
   useEffect(() => {
     if (!isFirebaseConfigured) return undefined
@@ -254,6 +266,7 @@ function App() {
       }
     } catch (error) {
       setAuthError(`Không thể đăng nhập bằng Google: ${error.message}`)
+      playError()
     } finally {
       setSignInLoading(false)
     }
@@ -270,6 +283,7 @@ function App() {
       setAppSuccess('')
     } catch (error) {
       setAppError(`Không thể đăng xuất: ${error.message}`)
+      playError()
     }
   }
 
@@ -355,6 +369,7 @@ function App() {
       )
     } catch (error) {
       setAppError(`Không thể xóa món ăn: ${error.message}`)
+      throw error
     }
   }
 
@@ -402,8 +417,16 @@ function App() {
   const needsProfile = !profile
 
   function navigate(tab) {
+    playClick()
     setActiveTab(tab)
     setMenuOpen(false)
+  }
+
+  function toggleSound() {
+    const nextEnabled = !soundEnabledState
+    setSoundEnabled(nextEnabled)
+    setSoundEnabledState(nextEnabled)
+    if (nextEnabled) playClick()
   }
 
   return (
@@ -425,8 +448,18 @@ function App() {
             <button type="button" className="avatar-button" onClick={() => navigate('profile')} aria-label="Mở hồ sơ">
               {user.photoURL ? <img src={user.photoURL} alt="" /> : <UserRound size={17} />}
             </button>
+            <button
+              type="button"
+              className="sound-toggle"
+              onClick={toggleSound}
+              aria-label={soundEnabledState ? 'Tắt âm thanh' : 'Bật âm thanh'}
+              aria-pressed={soundEnabledState}
+              title={soundEnabledState ? 'Tắt âm thanh' : 'Bật âm thanh'}
+            >
+              {soundEnabledState ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </button>
             <button type="button" className="sign-out-button" onClick={handleSignOut} aria-label="Đăng xuất"><LogOut size={17} /></button>
-            {!needsProfile && <button className="mobile-menu-button" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Mở menu">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>}
+            {!needsProfile && <button className="mobile-menu-button" type="button" onClick={() => { playClick(); setMenuOpen(!menuOpen) }} aria-label="Mở menu">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>}
           </div>
         </div>
         {menuOpen && !needsProfile && (

@@ -4,6 +4,7 @@ import {
   CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { dateKey, getWeightSuggestion } from '../utils/nutrition'
+import { playError, playSuccess } from '../utils/sound'
 
 function WeightTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
@@ -35,6 +36,7 @@ export default function Progress({ profile, weightLogs, onSaveWeight, saving }) 
     const parsedWeight = Number(weight)
     if (!parsedWeight || parsedWeight < 30 || parsedWeight > 300) {
       setError('Vui lòng nhập cân nặng hợp lệ trong khoảng 30–300 kg.')
+      playError()
       return
     }
     try {
@@ -42,9 +44,11 @@ export default function Progress({ profile, weightLogs, onSaveWeight, saving }) 
       setError('')
       setSaved(true)
       setWeight('')
+      playSuccess()
       window.setTimeout(() => setSaved(false), 2500)
     } catch {
       setError('Chưa thể lưu cân nặng. Vui lòng thử lại.')
+      playError()
     }
   }
 

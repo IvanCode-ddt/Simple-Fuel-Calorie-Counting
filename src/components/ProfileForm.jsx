@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, Calculator, Save, UserRound } from 'lucide-react'
 import { activityLabels, calculateNutrition, goalLabels } from '../utils/nutrition'
+import { playError, playSuccess } from '../utils/sound'
 
 const emptyProfile = {
   gender: 'female',
@@ -90,6 +91,7 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
     const result = calculateNutrition(values)
     if (!result) {
       setErrorMsg('Vui lòng nhập giới tính, tuổi, chiều cao và cân nặng hợp lệ trước khi tính.')
+      playError()
       return
     }
     setErrorMsg('')
@@ -111,8 +113,10 @@ export default function ProfileForm({ profile, user, onSave, onCancel, saving })
     try {
       await onSave(makeProfileData(values, user))
       setSuccessMsg('Hồ sơ đã được lưu thành công.')
+      playSuccess()
     } catch (error) {
       setErrorMsg(error.message || 'Chưa thể lưu hồ sơ. Vui lòng thử lại.')
+      playError()
     } finally {
       setSubmitting(false)
     }

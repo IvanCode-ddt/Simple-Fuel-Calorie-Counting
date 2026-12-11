@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { estimateNutrition } from '../utils/aiNutrition'
 import { dateKey } from '../utils/nutrition'
+import { playAiDone, playClick, playDelete, playError, playPop, playSuccess } from '../utils/sound'
 
 const blankFood = { name: '', calories: '', protein: '', carbs: '', fat: '' }
 const macroInfo = [
@@ -41,6 +42,7 @@ export default function DailyTracker({
   }
 
   function changeDate(amount) {
+    playClick()
     const date = new Date(`${selectedDate}T00:00:00`)
     date.setDate(date.getDate() + amount)
     setSelectedDate(dateKey(date))
@@ -48,8 +50,10 @@ export default function DailyTracker({
 
   async function analyzeFood() {
     if (aiLoading) return
+    playClick()
     if (!aiDescription.trim()) {
       setAiError('Hãy nhập mô tả món ăn trước khi phân tích.')
+      playError()
       return
     }
 
@@ -59,8 +63,10 @@ export default function DailyTracker({
       const nutrition = await estimateNutrition(aiDescription)
       setFood((current) => ({ ...current, ...nutrition }))
       setError('')
+      playAiDone()
     } catch (analysisError) {
       setAiError(analysisError.message || 'Không thể phân tích món ăn. Vui lòng thử lại.')
+      playError()
     } finally {
       setAiLoading(false)
     }
@@ -77,6 +83,7 @@ export default function DailyTracker({
     event.preventDefault()
     if (!food.name.trim() || !Number(food.calories) || ['protein', 'carbs', 'fat'].some((key) => food[key] === '' || Number(food[key]) < 0)) {
       setError('Hãy nhập tên món, calo và các chỉ số dinh dưỡng hợp lệ.')
+      playError()
       return
     }
     const entry = {
@@ -88,6 +95,7 @@ export default function DailyTracker({
     }
     try {
       await onAddFood(entry, selectedDate)
+      playSuccess()
       if (saveFood && !savedFoods.some((item) => item.name.toLocaleLowerCase() === entry.name.toLocaleLowerCase())) {
         await onSaveFood(entry)
       }
@@ -96,15 +104,28 @@ export default function DailyTracker({
       setError('')
     } catch {
       setError('Chưa thể thêm món ăn. Vui lòng thử lại.')
+      playError()
     }
   }
 
   async function addQuickFood(item) {
+    playPop()
     try {
       await onQuickAddFood(item, selectedDate)
       setError('')
     } catch {
       setError('Chưa thể thêm món đã lưu. Vui lòng thử lại.')
+      playError()
+    }
+  }
+
+  async function deleteFood(logId) {
+    playDelete()
+    try {
+      await onDeleteFood(logId)
+    } catch {
+      setError('Chưa thể xóa món ăn. Vui lòng thử lại.')
+      playError()
     }
   }
 
@@ -160,7 +181,7 @@ export default function DailyTracker({
                     <span className="food-avatar"><Apple size={17} /></span>
                     <div className="food-log-name"><strong>{item.name}</strong><span>P {item.protein}g <i>·</i> C {item.carbs}g <i>·</i> B {item.fat}g</span></div>
                     <strong className="food-calories">{Number(item.calories).toLocaleString('vi-VN')} <small>kcal</small></strong>
-                    <button className="icon-button delete-button" type="button" onClick={() => onDeleteFood(item.id)} aria-label={`Xóa ${item.name}`}><Trash2 size={16} /></button>
+                    <button className="icon-button delete-button" type="button" onClick={() => deleteFood(item.id)} aria-label={`Xóa ${item.name}`}><Trash2 size={16} /></button>
                   </article>
                 ))}
               </div>

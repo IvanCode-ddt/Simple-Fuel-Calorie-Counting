@@ -575,3 +575,20 @@
   .ai-nutrition-box { padding: 10px; }
   .ai-analyze-button { min-width: 82px; font-size: 9px; }
 }
+
+.sound-toggle {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #334155;
+  border-radius: 9px;
+  color: #e2e8f0;
+  background: #1e293b;
+}
+.sound-toggle:hover { background: #334155; }
+
+@media (max-width: 680px) {
+  .sound-toggle { width: 32px; height: 32px; }
+}
